@@ -16,9 +16,9 @@
     "@angular/forms": "^19.2.16",
     "@angular/platform-browser": "^19.2.16",
     "@angular/platform-browser-dynamic": "^19.2.16",
-    "@syncfusion/ej2-angular-diagrams": "*",
+    "@syncfusion/ej2-angular-diagrams": "36.1.30",
     "@syncfusion/ej2-base": "*",
-    "@syncfusion/ej2-diagrams": "*",
+    "@syncfusion/ej2-diagrams": "36.1.30",
     "rxjs": "~7.5.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.1"

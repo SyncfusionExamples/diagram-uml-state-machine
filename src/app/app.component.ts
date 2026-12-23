@@ -8,7 +8,6 @@ import {
   DiagramTools,
   IExportOptions,
   NodeModel,
-  Overview,
   PrintAndExport,
   SnapConstraints,
   SymbolInfo,
@@ -17,12 +16,10 @@ import {
   UmlStateMachineElementType,
   UmlStateMachineValidationResult,
   UmlStatePseudostateType,
-  UmlStateType,
   UndoRedo,
   getUmlStateMachineSymbols
 } from '@syncfusion/ej2-diagrams';
 import { StateMachineTemplate, stateMachineTemplates, toned, transitionLook } from './state-machine-templates';
-import { SimulationStep, StateMachineSimulator } from './state-machine-simulator';
 
 Diagram.Inject(UmlStateMachine, UndoRedo, PrintAndExport, AvoidLineOverlapping);
 SymbolPalette.Inject(BpmnDiagrams);
@@ -40,15 +37,6 @@ interface ActivityEntry {
   time: string;
 }
 
-interface Glow {
-  id: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  round: boolean;
-}
-
 type InspectorTab = 'properties' | 'issues' | 'activity';
 
 @Component({
@@ -60,11 +48,8 @@ type InspectorTab = 'properties' | 'issues' | 'activity';
 export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('diagramCanvas', { static: true }) diagramCanvas!: ElementRef<HTMLDivElement>;
   @ViewChild('paletteCanvas', { static: true }) paletteCanvas!: ElementRef<HTMLDivElement>;
-  @ViewChild('overviewCanvas', { static: true }) overviewCanvas!: ElementRef<HTMLDivElement>;
-  @ViewChild('canvasFrame', { static: true }) canvasFrame!: ElementRef<HTMLDivElement>;
 
   readonly templates = stateMachineTemplates;
-  readonly stateTypes = Object.values(UmlStateType);
   readonly pseudostateTypes = Object.values(UmlStatePseudostateType);
   readonly connectorTypes = ['Orthogonal', 'Straight', 'Bezier'];
   readonly validationModes = ['Strict', 'Warn', 'None'];
@@ -75,7 +60,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   diagram: Diagram | null = null;
   palette: SymbolPalette | null = null;
-  overview: Overview | null = null;
 
   template: StateMachineTemplate = stateMachineTemplates[0];
   selected: SelectedElement | null = null;
@@ -94,14 +78,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   showJson = false;
   serializedDiagram = '';
 
-  simulating = false;
-  simulator: StateMachineSimulator | null = null;
-  steps: SimulationStep[] = [];
-  glows: Glow[] = [];
-
   private elementCounter = 1;
   private toastTimer = 0;
-  private resizeObserver: ResizeObserver | null = null;
 
   constructor(private zone: NgZone, private changes: ChangeDetectorRef) {}
 
@@ -115,10 +93,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   get warningCount(): number {
     return this.issues.filter((issue) => issue.severity === 'Warning').length;
-  }
-
-  get activeNames(): string[] {
-    return this.simulator ? this.simulator.activeLeaves.map((id) => this.simulator!.nameOf(id)) : [];
   }
 
   ngAfterViewInit(): void {
@@ -137,7 +111,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       selectionChange: () => window.setTimeout(() => this.zone.run(() => this.refreshSelection()), 0),
       scrollChange: () => this.zone.run(() => {
         this.zoomPercent = Math.round((this.diagram?.scrollSettings.currentZoom || 1) * 100);
-        this.placeGlows();
       }),
       historyChange: () => this.zone.run(() => this.refreshStats()),
       stateMachineValidation: (args) => this.zone.run(() => {
@@ -177,12 +150,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       header?.click();
     }, 0);
 
-    this.overview = new Overview({ width: '100%', height: '100%', sourceID: this.diagramCanvas.nativeElement.id });
-    this.overview.appendTo(this.overviewCanvas.nativeElement);
-
-    this.resizeObserver = new ResizeObserver(() => this.placeGlows());
-    this.resizeObserver.observe(this.canvasFrame.nativeElement);
-
     this.refreshStats();
     this.log('info', 'Template loaded', this.template.title);
     this.changes.detectChanges();
@@ -191,8 +158,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     window.clearTimeout(this.toastTimer);
-    this.resizeObserver?.disconnect();
-    this.overview?.destroy();
     this.palette?.destroy();
     this.diagram?.destroy();
   }
@@ -201,7 +166,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   loadTemplate(template: StateMachineTemplate): void {
     if (!this.diagram) return;
-    this.stopSimulation();
     this.template = template;
     this.diagram.umlStateMachineDiagramModel = template.create();
     this.diagram.dataBind();
@@ -367,61 +331,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  // Simulation ------------------------------------------------------------------------------------
-
-  startSimulation(): void {
-    if (!this.diagram) return;
-    const model = JSON.parse(this.diagram.saveDiagram())['umlStateMachineDiagramModel'] || {};
-    this.simulator = new StateMachineSimulator(model);
-    this.simulator.start();
-    this.simulating = true;
-    this.diagram.clearSelection();
-    this.diagram.tool = DiagramTools.ZoomPan;
-    this.afterStep();
-    this.notify('Simulation started · choose an event to fire');
-  }
-
-  restartSimulation(): void {
-    this.simulator?.start();
-    this.afterStep();
-  }
-
-  fire(step: SimulationStep): void {
-    if (!this.simulator) return;
-    this.simulator.fire(step);
-    this.log('info', `Fired ${step.label}`, `${step.from} → ${step.to}`);
-    this.afterStep();
-  }
-
-  stopSimulation(): void {
-    if (!this.simulating) return;
-    this.simulating = false;
-    this.simulator = null;
-    this.steps = [];
-    this.glows = [];
-    if (this.diagram) this.diagram.tool = DiagramTools.Default;
-  }
-
-  private afterStep(): void {
-    this.steps = this.simulator ? this.simulator.availableSteps() : [];
-    this.placeGlows();
-  }
-
-  private placeGlows(): void {
-    if (!this.simulating || !this.simulator) {
-      this.glows = [];
-      return;
-    }
-    const frame = this.canvasFrame.nativeElement.getBoundingClientRect();
-    this.glows = this.simulator.activeLeaves.map((id) => {
-      const element = document.getElementById(`sm_${id}_groupElement`) || document.getElementById(`sm_${id}_content`);
-      const rect = element?.getBoundingClientRect();
-      if (!rect || !rect.width) return null;
-      const round = rect.width < 40 && rect.height < 40;
-      return { id, left: rect.left - frame.left, top: rect.top - frame.top, width: rect.width, height: rect.height, round };
-    }).filter((glow): glow is Glow => !!glow);
-  }
-
   // Files, view and export -------------------------------------------------------------------------
 
   openJson(): void {
@@ -506,7 +415,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   fit(): void {
     this.diagram?.fitToPage({ mode: 'Page', region: 'Content', margin: { left: 30, right: 30, top: 70, bottom: 30 },
       canZoomIn: true });
-    window.setTimeout(() => this.zone.run(() => this.placeGlows()), 50);
   }
 
   // Helpers ---------------------------------------------------------------------------------------

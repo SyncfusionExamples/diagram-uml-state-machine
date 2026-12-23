@@ -7,7 +7,6 @@ import {
 } from '@syncfusion/ej2-diagrams';
 import { AppComponent } from './app.component';
 import { stateMachineTemplates } from './state-machine-templates';
-import { StateMachineSimulator } from './state-machine-simulator';
 
 describe('AppComponent', () => {
   let fixture: ComponentFixture<AppComponent>;
@@ -20,12 +19,19 @@ describe('AppComponent', () => {
 
   afterEach(() => fixture.destroy());
 
-  it('renders the palette, canvas, minimap and inspector', () => {
+  it('renders the palette, canvas and inspector without an overview', () => {
     const root: HTMLElement = fixture.nativeElement;
     expect(root.querySelector('[aria-label="UML state machine symbols"]')).not.toBeNull();
     expect(root.querySelector('#stateMachineDiagram')).not.toBeNull();
-    expect(root.querySelector('#stateMachineOverview')).not.toBeNull();
+    expect(root.querySelector('#stateMachineOverview')).toBeNull();
     expect(root.querySelector('[role="tablist"]')).not.toBeNull();
+  });
+
+  it('does not render simulation controls or a simulation panel', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    expect(Array.from(root.querySelectorAll('button')).some((button) => button.textContent?.trim() === 'Simulate')).toBeFalse();
+    expect(root.querySelector('.sim-panel')).toBeNull();
+    expect(root.querySelector('.sim-banner')).toBeNull();
   });
 
   it('offers every state and pseudostate symbol without a transition symbol', () => {
@@ -59,6 +65,31 @@ describe('AppComponent', () => {
     }
   });
 
+  it('hides state kind while retaining pseudostate kind', () => {
+    const component = fixture.componentInstance;
+    const root: HTMLElement = fixture.nativeElement;
+    const state = component.diagram!.getStateMachineElement(UmlStateMachineElementType.State, 'cart')!;
+    component.selected = {
+      type: UmlStateMachineElementType.State,
+      id: 'cart',
+      element: state.element as unknown as Record<string, unknown>
+    };
+    fixture.detectChanges();
+
+    const hasKindField = () => Array.from(root.querySelectorAll('label.field'))
+      .some((label) => label.textContent?.trim().startsWith('Kind'));
+    expect(hasKindField()).toBeFalse();
+
+    const pseudostate = component.diagram!.getStateMachineElement(UmlStateMachineElementType.Pseudostate, 'start')!;
+    component.selected = {
+      type: UmlStateMachineElementType.Pseudostate,
+      id: 'start',
+      element: pseudostate.element as unknown as Record<string, unknown>
+    };
+    fixture.detectChanges();
+    expect(hasKindField()).toBeTrue();
+  });
+
   it('does not expose transition kind or automatic arrangement controls', () => {
     const component = fixture.componentInstance;
     component.selected = { type: UmlStateMachineElementType.Transition, id: 'open', element: { id: 'open' } };
@@ -90,42 +121,4 @@ describe('AppComponent', () => {
     expect(component.diagram!.umlStateMachineDiagramModel.states?.length).toBe(before + 1);
   });
 
-  it('starts and stops a simulation', () => {
-    const component = fixture.componentInstance;
-    component.startSimulation();
-    fixture.detectChanges();
-    expect(component.simulating).toBeTrue();
-    expect(component.activeNames).toEqual(['Shopping cart']);
-    component.stopSimulation();
-    expect(component.simulating).toBeFalse();
-  });
-});
-
-describe('StateMachineSimulator', () => {
-  const model = (id: string) => JSON.parse(JSON.stringify(stateMachineTemplates.find((t) => t.id === id)!.create()));
-
-  it('enters every region of an orthogonal state and waits for completion', () => {
-    const sim = new StateMachineSimulator(model('order'));
-    sim.start();
-    const fire = (label: string) => sim.fire(sim.availableSteps().find((s) => s.label === label)!);
-    fire('checkout [hasItems]');
-    fire('pay → [approved]');
-    expect(sim.activeLeaves.sort()).toEqual(['invoicing', 'picking']);
-    expect(sim.availableSteps().some((s) => s.label === 'completion')).toBeFalse();
-    ['picked', 'packed', 'invoiced', 'settled'].forEach(fire);
-    expect(sim.availableSteps().map((s) => s.label)).toEqual(['completion']);
-    fire('completion');
-    expect(sim.activeLeaves).toEqual(['shipped']);
-  });
-
-  it('holds a join until every branch arrives', () => {
-    const sim = new StateMachineSimulator(model('approval'));
-    sim.start();
-    sim.fire(sim.availableSteps()[0]);
-    expect(sim.activeLeaves.sort()).toEqual(['finance', 'legal']);
-    sim.fire(sim.availableSteps()[0]);
-    expect(sim.activeLeaves.length).toBe(1);
-    const branches = sim.availableSteps().map((s) => s.label);
-    expect(branches).toEqual(['[allApproved]', '[else]']);
-  });
 });

@@ -1,4 +1,4 @@
-<div class="studio" [class.is-simulating]="simulating">
+<div class="studio">
   <!-- Top bar ------------------------------------------------------------------------------------>
   <header class="topbar">
     <div class="brand">
@@ -21,7 +21,7 @@
     </nav>
 
     <div class="topbar-actions">
-      <button type="button" class="btn btn-ghost-dark" (click)="validate()" [disabled]="simulating">
+      <button type="button" class="btn btn-ghost-dark" (click)="validate()">
         <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Validate
       </button>
       <div class="menu-anchor">
@@ -38,15 +38,6 @@
           </div>
         }
       </div>
-      @if (!simulating) {
-        <button type="button" class="btn btn-primary" (click)="startSimulation()">
-          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" class="fill"/></svg>Simulate
-        </button>
-      } @else {
-        <button type="button" class="btn btn-stop" (click)="stopSimulation()">
-          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" class="fill"/></svg>Stop
-        </button>
-      }
     </div>
   </header>
 
@@ -90,11 +81,11 @@
         </dl>
       </div>
 
-      <div #canvasFrame class="canvas-frame">
+      <div class="canvas-frame">
         <div #diagramCanvas id="stateMachineDiagram" class="diagram-canvas"></div>
 
         <!-- Floating tool bar -->
-        <div class="floating-toolbar" role="toolbar" aria-label="Editing tools" [class.hidden]="simulating">
+        <div class="floating-toolbar" role="toolbar" aria-label="Editing tools">
           <button type="button" class="icon-btn" [class.on]="!isDrawingTransition" title="Select (V)" aria-label="Select" (click)="selectTool()">
             <svg viewBox="0 0 24 24"><path d="m5 3 14 7-6 2-2 6z" class="fill"/></svg>
           </button>
@@ -128,31 +119,12 @@
           </label>
         </div>
 
-        @if (simulating) {
-          <div class="sim-banner">
-            <span class="pulse-dot"></span>
-            Simulation · {{ activeNames.length ? activeNames.join(', ') : 'finished' }}
-          </div>
-        }
-
-        <!-- Active state glows -->
-        @for (glow of glows; track glow.id) {
-          <div class="glow" [class.round]="glow.round"
-               [style.left.px]="glow.left - 6" [style.top.px]="glow.top - 6"
-               [style.width.px]="glow.width + 12" [style.height.px]="glow.height + 12"></div>
-        }
-
         <!-- Zoom controls -->
         <div class="zoom-controls">
           <button type="button" aria-label="Zoom out" (click)="zoom(-0.2)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
           <span>{{ zoomPercent }}%</span>
           <button type="button" aria-label="Zoom in" (click)="zoom(0.2)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
           <button type="button" aria-label="Fit to page" title="Fit to page" (click)="fit()"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-        </div>
-
-        <!-- Minimap -->
-        <div class="minimap">
-          <div #overviewCanvas id="stateMachineOverview" class="overview-canvas"></div>
         </div>
 
         @if (toast) {
@@ -163,54 +135,7 @@
 
     <!-- Inspector ------------------------------------------------------------------------------>
     <aside class="panel inspector">
-      @if (simulating && simulator) {
-        <div class="sim-panel">
-          <div class="panel-head">
-            <div>
-              <h2>Simulation</h2>
-              <p>Fire events and watch the active state move</p>
-            </div>
-            <button type="button" class="link-btn" (click)="restartSimulation()">Restart</button>
-          </div>
-
-          <section class="sim-section">
-            <h3>Active now</h3>
-            <div class="active-chips">
-              @for (name of activeNames; track $index) {
-                <span class="active-chip"><span class="pulse-dot"></span>{{ name }}</span>
-              } @empty {
-                <span class="muted">{{ simulator.terminated ? 'The machine has finished.' : 'No active state.' }}</span>
-              }
-            </div>
-          </section>
-
-          <section class="sim-section">
-            <h3>Available events</h3>
-            <div class="step-list">
-              @for (step of steps; track step.path.join('>')) {
-                <button type="button" class="step" (click)="fire(step)">
-                  <span class="step-label">{{ step.label }}</span>
-                  <span class="step-route">{{ step.from }} <b>→</b> {{ step.to }}</span>
-                </button>
-              } @empty {
-                <p class="muted">No events can fire. Restart to play again.</p>
-              }
-            </div>
-          </section>
-
-          <section class="sim-section grow">
-            <h3>Path taken</h3>
-            <ol class="trail">
-              @for (entry of simulator.log; track $index) {
-                <li><span class="trail-label">{{ entry.label }}</span><span class="trail-route">{{ entry.from }} → {{ entry.to }}</span></li>
-              } @empty {
-                <li class="muted">Nothing fired yet.</li>
-              }
-            </ol>
-          </section>
-        </div>
-      } @else {
-        <div class="tabs" role="tablist">
+      <div class="tabs" role="tablist">
           <button type="button" role="tab" [class.active]="tab === 'properties'" (click)="tab = 'properties'">Properties</button>
           <button type="button" role="tab" [class.active]="tab === 'issues'" (click)="tab = 'issues'">
             Issues
@@ -223,7 +148,7 @@
           </button>
         </div>
 
-        <div class="tab-body">
+      <div class="tab-body">
           @switch (tab) {
             @case ('properties') {
               @if (selected) {
@@ -237,11 +162,6 @@
                     <h3>General</h3>
                     <label class="field">Name<input type="text" [value]="propertyValue('name')" (change)="onPropertyChange('name', $event)"></label>
                     @if (selected.type === 'State') {
-                      <label class="field">Kind
-                        <select [value]="propertyValue('type') || 'Simple'" (change)="onPropertyChange('type', $event)">
-                          @for (type of stateTypes; track type) { <option [value]="type">{{ type }}</option> }
-                        </select>
-                      </label>
                       <div class="field-row">
                         <label class="field">Width<input type="number" min="48" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
                         <label class="field">Height<input type="number" min="36" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
@@ -344,7 +264,7 @@
                 <section class="tip-card">
                   <span class="tip-kicker">Try it</span>
                   <ul>
-                    <li>Press <b>Simulate</b> and fire events to walk the machine.</li>
+                    <li>Use Validate to check the model against UML rules.</li>
                     <li>Double-click a state to rename it on the canvas.</li>
                     <li>Choose the transition tool, then drag between two states.</li>
                   </ul>
@@ -397,8 +317,7 @@
               </ul>
             }
           }
-        </div>
-      }
+      </div>
     </aside>
   </main>
 
