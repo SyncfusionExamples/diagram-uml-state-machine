@@ -38,6 +38,7 @@ interface ActivityEntry {
 }
 
 type InspectorTab = 'properties' | 'issues' | 'activity';
+type ConnectorType = 'Orthogonal' | 'Straight' | 'Bezier';
 
 @Component({
   selector: 'app-root',
@@ -51,7 +52,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   readonly templates = stateMachineTemplates;
   readonly pseudostateTypes = Object.values(UmlStatePseudostateType);
-  readonly connectorTypes = ['Orthogonal', 'Straight', 'Bezier'];
+  readonly connectorTypes: ConnectorType[] = ['Orthogonal', 'Straight', 'Bezier'];
   readonly validationModes = ['Strict', 'Warn', 'None'];
   readonly labelDisplays = ['Full', 'TriggerGuard', 'TriggerOnly', 'None'];
   readonly paletteSymbols = getUmlStateMachineSymbols().filter((symbol) => symbol.id !== 'uml_Transition');
@@ -64,7 +65,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   template: StateMachineTemplate = stateMachineTemplates[0];
   selected: SelectedElement | null = null;
   tab: InspectorTab = 'properties';
-  connectorType = 'Orthogonal';
+  connectorType: ConnectorType = 'Orthogonal';
   validationMode = 'Warn';
   labelDisplay = 'Full';
   zoomPercent = 100;
@@ -118,6 +119,12 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       }),
       stateMachineElementChange: (args) => this.zone.run(() => {
         if (args.state === 'Changed' && args.source !== 'Load') {
+          if (args.action === 'Add' && args.elementType === UmlStateMachineElementType.Transition &&
+            args.source === 'Interaction' && args.interaction === 'Draw' && this.connectorType !== 'Orthogonal') {
+            this.diagram?.updateStateMachineElement(UmlStateMachineElementType.Transition, args.elementId, {
+              connectorType: this.connectorType
+            });
+          }
           this.log('change', `${args.action} ${args.elementType}`, args.elementId);
         }
       })
@@ -219,7 +226,12 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   }
 
   setConnectorType(event: Event): void {
-    this.connectorType = (event.target as HTMLSelectElement).value;
+    const type = (event.target as HTMLSelectElement).value;
+    if (type !== 'Orthogonal' && type !== 'Straight' && type !== 'Bezier') {
+      this.notify(`Unsupported transition style: ${type}`);
+      return;
+    }
+    this.connectorType = type;
     if (this.isDrawingTransition && this.diagram) {
       this.diagram.drawingObject = { type: this.connectorType } as ConnectorModel;
     }

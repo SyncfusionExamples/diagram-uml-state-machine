@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
+  DiagramEvent,
   DiagramConstraints,
   getUmlStateMachineSymbols,
   UmlStateMachineElementType,
@@ -111,6 +112,29 @@ describe('AppComponent', () => {
 
   it('keeps line routing off for transition drawing', () => {
     expect(fixture.componentInstance.diagram!.constraints & DiagramConstraints.LineRouting).toBe(0);
+  });
+
+  it('preserves the selected connector routing after drawing a transition', async () => {
+    const component = fixture.componentInstance;
+    const transitionId = component.diagram!.umlStateMachineDiagramModel.transitions![0].id!;
+
+    for (const type of ['Straight', 'Bezier'] as const) {
+      component.setConnectorType({ target: { value: type } } as unknown as Event);
+      await component.diagram!.triggerEvent(DiagramEvent.stateMachineElementChange, {
+        elementType: UmlStateMachineElementType.Transition,
+        elementId: transitionId,
+        action: 'Add',
+        source: 'Interaction',
+        interaction: 'Draw',
+        state: 'Changed'
+      });
+
+      const transition = component.diagram!.getStateMachineElement(
+        UmlStateMachineElementType.Transition,
+        transitionId
+      );
+      expect((transition?.element as { connectorType?: string } | undefined)?.connectorType).toBe(type);
+    }
   });
 
   it('adds a state from the floating tool bar', () => {
