@@ -11,7 +11,9 @@
     </div>
     <div class="header-actions">
       <span class="save-state">All changes on this device</span>
-      <button class="button button-primary header-save" type="button" (click)="saveDiagram()">Save diagram</button>
+      <button class="button button-subtle" type="button" aria-label="Load diagram" (click)="diagramFileInput.click()">Load diagram</button>
+      <input #diagramFileInput type="file" accept=".json,application/json" hidden (change)="loadDiagramFile($event)">
+      <button class="button button-primary header-save" type="button" aria-label="Save diagram" (click)="saveDiagram()">Save diagram</button>
     </div>
   </header>
 
@@ -51,7 +53,13 @@
     <span class="toolbar-divider export-divider" aria-hidden="true"></span>
     <div class="tool-group export-tools">
       <button type="button" class="tool-button" title="Arrange with hierarchical layout" (click)="applyLayout()"><span class="tool-glyph" aria-hidden="true">⇥</span><span>Arrange</span></button>
-      <button type="button" class="tool-button" title="Download diagram as JSON" (click)="downloadDiagram()"><span class="tool-glyph" aria-hidden="true">↓</span><span>Export</span></button>
+      <label class="sr-only" for="diagram-export">Export diagram format</label>
+      <select id="diagram-export" class="toolbar-select export-select" aria-label="Export diagram format" (change)="exportDiagram($event)">
+        <option value="">Export</option>
+        @for (format of exportFormats; track format) {
+          <option [value]="format">{{ format }}</option>
+        }
+      </select>
       <button type="button" class="tool-button icon-only" aria-label="Print diagram" title="Print diagram" (click)="printDiagram()">⎙</button>
     </div>
   </section>
@@ -68,7 +76,7 @@
       <div #paletteCanvas class="palette-canvas" aria-label="UML state machine symbols"></div>
       <div class="palette-tip">
         <span class="tip-icon" aria-hidden="true">✦</span>
-        <p>All UML states, pseudostates and transitions are ready to use.</p>
+        <p>Drag a state or pseudostate onto the canvas. Create transitions with the toolbar.</p>
       </div>
     </aside>
 
@@ -123,8 +131,8 @@
                   </select>
                 </label>
                 <div class="field-row">
-                  <label class="field-label">Width<input type="number" min="48" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
-                  <label class="field-label">Height<input type="number" min="36" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
+                  <label class="field-label">Width<input aria-label="Width" type="number" min="48" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
+                  <label class="field-label">Height<input aria-label="Height" type="number" min="36" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
                 </div>
                 <label class="check-field"><input type="checkbox" [checked]="selected.element['showBehaviors'] !== false" (change)="onPropertyChange('showBehaviors', $event)"> Show behaviors</label>
                 <h4 class="subsection-title">Behavior</h4>
@@ -149,6 +157,12 @@
                     <option>Horizontal</option><option>Vertical</option>
                   </select>
                 </label>
+                @if (propertyValue('type') === 'Fork' || propertyValue('type') === 'Join') {
+                  <div class="field-row">
+                    <label class="field-label">Width<input aria-label="Width" type="number" min="16" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
+                    <label class="field-label">Height<input aria-label="Height" type="number" min="16" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
+                  </div>
+                }
               }
             </section>
           }
@@ -162,11 +176,6 @@
               <label class="field-label">Connector type
                 <select [value]="propertyValue('connectorType') || 'Orthogonal'" (change)="onPropertyChange('connectorType', $event)">
                   @for (type of connectorTypes; track type) { <option [value]="type">{{ type }}</option> }
-                </select>
-              </label>
-              <label class="field-label">Kind
-                <select [value]="propertyValue('kind') || 'External'" (change)="onPropertyChange('kind', $event)">
-                  <option>External</option><option>Local</option><option>Internal</option>
                 </select>
               </label>
               <label class="field-label">Label display
@@ -230,17 +239,6 @@
         </div>
       }
 
-      <div class="json-drawer" [class.json-drawer-open]="showJson">
-        <div class="json-drawer-heading">
-          <span>Diagram JSON</span>
-          <button type="button" aria-label="Close JSON editor" (click)="showJson = false">×</button>
-        </div>
-        <textarea aria-label="Diagram JSON" [value]="serializedDiagram" (input)="onJsonChange($event)" spellcheck="false"></textarea>
-        <div class="json-actions">
-          <button type="button" class="button button-subtle" (click)="loadDiagram()">Load JSON</button>
-          <button type="button" class="button button-primary" (click)="saveDiagram()">Refresh</button>
-        </div>
-      </div>
     </aside>
   </main>
 </div>

@@ -125,6 +125,7 @@
 }
 
 .toolbar {
+  position: relative;
   z-index: 1;
   display: flex;
   min-height: 48px;
@@ -216,6 +217,11 @@
   font-size: 10px;
 }
 
+.export-select {
+  width: 82px;
+  cursor: pointer;
+}
+
 .workspace {
   display: grid;
   min-height: 0;
@@ -278,7 +284,7 @@
 .palette-canvas {
   min-height: 0;
   flex: 1;
-  overflow: hidden;
+  overflow: auto;
   padding: 8px 5px;
 }
 
@@ -571,65 +577,6 @@
   line-height: 1.55;
 }
 
-.json-drawer {
-  position: absolute;
-  z-index: 3;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: none;
-  height: min(390px, 58%);
-  flex-direction: column;
-  padding: 12px;
-  border-top: 1px solid #dfe8e5;
-  background: #fff;
-  box-shadow: 0 -7px 20px rgb(33 59 54 / 10%);
-}
-
-.json-drawer-open {
-  display: flex;
-}
-
-.json-drawer-heading,
-.json-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.json-drawer-heading {
-  padding-bottom: 8px;
-  color: #3f5654;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.json-drawer-heading button {
-  border: 0;
-  background: transparent;
-  color: #70817f;
-  cursor: pointer;
-  font-size: 19px;
-}
-
-.json-drawer textarea {
-  width: 100%;
-  min-height: 0;
-  flex: 1;
-  resize: none;
-  padding: 8px;
-  border: 1px solid #e0e8e5;
-  border-radius: 4px;
-  color: #425956;
-  font: 10px/1.5 Consolas, monospace;
-}
-
-.json-actions {
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 8px;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -664,6 +611,10 @@
     grid-template-columns: 190px minmax(0, 1fr);
   }
 
+  .toolbar {
+    overflow-x: auto;
+  }
+
   .properties-panel {
     position: absolute;
     z-index: 4;
@@ -679,10 +630,6 @@
     grid-column: 2;
   }
 
-  .toolbar .export-divider,
-  .toolbar .export-tools {
-    display: none;
-  }
 }
 
 @media (max-width: 620px) {
@@ -709,7 +656,6 @@
   .toolbar {
     min-height: 45px;
     gap: 5px;
-    overflow-x: auto;
     padding: 0 8px;
   }
 
@@ -789,6 +735,12 @@
   }
 
   .status-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .brand > span:not(.brand-mark) {
     display: none;
   }
 }

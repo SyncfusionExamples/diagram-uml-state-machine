@@ -51,12 +51,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('paletteCanvas', { static: true }) paletteCanvas!: ElementRef<HTMLDivElement>;
 
   readonly sampleModel = createStateMachineSample();
-  readonly paletteSymbolIds = getUmlStateMachineSymbols().map((symbol) => symbol.id as string);
+  readonly paletteSymbolIds = getUmlStateMachineSymbols()
+    .filter((symbol) => symbol.id !== 'uml_Transition')
+    .map((symbol) => symbol.id as string);
   readonly stateTypes = Object.values(UmlStateType);
   readonly pseudostateTypes = Object.values(UmlStatePseudostateType);
   readonly connectorTypes = ['Orthogonal', 'Straight', 'Bezier'];
   readonly validationModes = ['Strict', 'Warn', 'None'];
   readonly labelDisplays = ['Full', 'TriggerGuard', 'TriggerOnly', 'None'];
+  readonly exportFormats = ['PNG', 'JPG', 'SVG'] as const;
 
   diagram: Diagram | null = null;
   palette: SymbolPalette | null = null;
@@ -67,8 +70,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   validationMode = 'Warn';
   labelDisplay = 'Full';
   diagramName = 'Media player';
-  serializedDiagram = '';
-  showJson = false;
   private elementCounter = 1;
 
   get isDrawingTransition(): boolean {
@@ -102,10 +103,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       width: '100%',
       height: '100%',
       expandMode: 'Multiple',
-      palettes: [{ id: 'uml-state-machine', title: 'State machine', expanded: true, symbols: getUmlStateMachineSymbols() }],
-      symbolHeight: 48,
-      symbolWidth: 72,
-      symbolPreview: { height: 56, width: 120 },
+      palettes: [{
+        id: 'uml-state-machine',
+        title: 'State machine',
+        expanded: true,
+        symbols: getUmlStateMachineSymbols().filter((symbol) => symbol.id !== 'uml_Transition')
+      }],
+      symbolHeight: 60,
+      symbolWidth: 78,
+      symbolPreview: { height: 68, width: 132 },
       enableSearch: true,
       getSymbolInfo: (symbol: NodeModel | ConnectorModel): SymbolInfo => {
         const title = (symbol.id || '').replace('uml_', '').replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -258,43 +264,35 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   saveDiagram(): void {
     if (!this.diagram) return;
-    this.serializedDiagram = this.diagram.saveDiagram();
-    this.showJson = true;
-    this.statusMessage = `Diagram JSON ready · ${this.serializedDiagram.length.toLocaleString()} characters`;
-  }
-
-  loadDiagram(): void {
-    if (!this.diagram || !this.serializedDiagram.trim()) {
-      this.statusMessage = 'Paste diagram JSON into the editor before loading';
-      return;
-    }
-    try {
-      this.diagram.loadDiagram(this.serializedDiagram);
-      this.statusMessage = 'Diagram loaded from JSON';
-      this.refreshSelection();
-    } catch (error) {
-      this.statusMessage = `Unable to load diagram: ${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
-
-  onJsonChange(event: Event): void {
-    this.serializedDiagram = (event.target as HTMLTextAreaElement).value;
-  }
-
-  downloadDiagram(): void {
-    if (!this.diagram) return;
     const blob = new Blob([this.diagram.saveDiagram()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
+    const fileName = this.diagramName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'state-machine';
     link.href = url;
-    link.download = 'media-player-state-machine.json';
+    link.download = `${fileName}.json`;
     link.click();
     URL.revokeObjectURL(url);
     this.statusMessage = 'Diagram JSON downloaded';
   }
 
-  exportDiagram(format: string): void {
+  async loadDiagramFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      this.loadSerializedDiagram(await file.text());
+    } catch (error) {
+      this.statusMessage = `Unable to load diagram: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      input.value = '';
+    }
+  }
+
+  exportDiagram(event: Event): void {
     if (!this.diagram) return;
+    const input = event.target as HTMLSelectElement;
+    const format = input.value as typeof this.exportFormats[number];
+    if (!this.exportFormats.includes(format)) return;
     const options: IExportOptions = {
       format: format as IExportOptions['format'],
       fileName: 'media-player-state-machine',
@@ -303,6 +301,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     };
     this.diagram.exportDiagram(options);
     this.statusMessage = `Diagram exported as ${format}`;
+    input.value = '';
   }
 
   printDiagram(): void {
@@ -365,9 +364,38 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const found = this.diagram.getStateMachineElement(type, id);
-    this.selected = found
-      ? { type, id, element: found.element as unknown as Record<string, unknown> }
-      : null;
+    if (!found) {
+      this.selected = null;
+      this.selectedLabel = 'Diagram settings';
+      return;
+    }
+    const element = { ...found.element } as unknown as Record<string, unknown>;
+    if (type === UmlStateMachineElementType.State || type === UmlStateMachineElementType.Pseudostate) {
+      if (item && 'width' in item && element['width'] === undefined && typeof item.width === 'number') {
+        element['width'] = item.width;
+      }
+      if (item && 'height' in item && element['height'] === undefined && typeof item.height === 'number') {
+        element['height'] = item.height;
+      }
+    }
+    this.selected = { type, id, element };
     this.selectedLabel = this.selected ? `${type} · ${id}` : 'Diagram settings';
+  }
+
+  private loadSerializedDiagram(serializedDiagram: string): void {
+    if (!this.diagram) return;
+    const parsed = JSON.parse(serializedDiagram) as Record<string, unknown>;
+    const model = parsed['umlStateMachineDiagramModel'];
+    if (!model || typeof model !== 'object' || Array.isArray(model)) {
+      throw new Error('The file does not contain a UML state machine diagram');
+    }
+    this.diagram.loadDiagram(serializedDiagram);
+    const settings = model as Record<string, unknown>;
+    this.diagramName = typeof settings['name'] === 'string' ? settings['name'] : 'State machine';
+    this.validationMode = typeof settings['validationMode'] === 'string' ? settings['validationMode'] : 'Warn';
+    this.labelDisplay = typeof settings['labelDisplay'] === 'string' ? settings['labelDisplay'] : 'Full';
+    this.selected = null;
+    this.refreshSelection();
+    this.statusMessage = 'Diagram loaded from JSON';
   }
 }
