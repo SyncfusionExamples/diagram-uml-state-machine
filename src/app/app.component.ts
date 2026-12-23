@@ -173,7 +173,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     this.palette.appendTo(this.paletteCanvas.nativeElement);
     // With search turned on the palette does not open its first group by itself, so it is opened here.
     window.setTimeout(() => {
-      const header = this.paletteCanvas.nativeElement.querySelector('.e-acrdn-header[aria-expanded="false"]') as HTMLElement | null;
+      const header = this.paletteCanvas.nativeElement.querySelector('.e-acrdn-header[aria-expanded="true"]') as HTMLElement | null;
       header?.click();
     }, 0);
 
