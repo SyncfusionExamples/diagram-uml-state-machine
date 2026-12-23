@@ -19,6 +19,7 @@
     "@syncfusion/ej2-angular-diagrams": "36.1.30",
     "@syncfusion/ej2-base": "*",
     "@syncfusion/ej2-diagrams": "36.1.30",
+    "@syncfusion/ej2-tailwind-theme": "*",
     "rxjs": "~7.5.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.1"
