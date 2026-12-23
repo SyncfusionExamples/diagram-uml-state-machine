@@ -33,3 +33,42 @@ select:focus-visible {
   outline: 2px solid #188c7b;
   outline-offset: 2px;
 }
+
+/* Minimap viewport in the accent colour instead of the default red. */
+#stateMachineOverview_canvasoverviewrect {
+  stroke: #6366f1 !important;
+  stroke-width: 1.5px !important;
+  fill: rgba(99, 102, 241, 0.06) !important;
+}
+
+#stateMachineOverview_canvasoverviewbackrect {
+  fill: rgba(15, 23, 42, 0.04) !important;
+}
+
+#stateMachineOverview .overviewresizer {
+  fill: #6366f1 !important;
+  stroke: #ffffff !important;
+}
+
+/* Symbol palette: calmer header and roomier cells. */
+.palette-canvas .e-acrdn-header-content {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #4f46e5 !important;
+}
+
+.palette-canvas .e-acrdn-header {
+  border-radius: 8px;
+}
+
+.palette-canvas .e-symbol-draggable:hover {
+  border-radius: 8px;
+  background: #eef0ff;
+}
+
+.palette-canvas .e-input-group {
+  margin: 0 12px 8px;
+  width: calc(100% - 24px) !important;
+}

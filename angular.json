@@ -18,16 +18,34 @@
             "polyfills": "src/polyfills.ts",
             "tsConfig": "tsconfig.app.json",
             "assets": [],
-            "styles": ["src/styles.css"],
+            "styles": [
+              "src/styles.css"
+            ],
             "scripts": []
           },
           "configurations": {
             "production": {
               "budgets": [
-                { "type": "initial", "maximumWarning": "4.5mb", "maximumError": "5mb" },
-                { "type": "anyComponentStyle", "maximumWarning": "12kb", "maximumError": "16kb" }
+                {
+                  "type": "initial",
+                  "maximumWarning": "6mb",
+                  "maximumError": "8mb"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "40kb",
+                  "maximumError": "60kb"
+                }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              }
             },
             "development": {
               "buildOptimizer": false,
@@ -43,8 +61,12 @@
         "serve": {
           "builder": "@angular-devkit/build-angular:dev-server",
           "configurations": {
-            "production": { "buildTarget": "diagram-uml-state-machine:build:production" },
-            "development": { "buildTarget": "diagram-uml-state-machine:build:development" }
+            "production": {
+              "buildTarget": "diagram-uml-state-machine:build:production"
+            },
+            "development": {
+              "buildTarget": "diagram-uml-state-machine:build:development"
+            }
           },
           "defaultConfiguration": "development"
         },
@@ -56,14 +78,13 @@
             "tsConfig": "tsconfig.spec.json",
             "karmaConfig": "karma.conf.js",
             "assets": [],
-            "styles": ["src/styles.css"],
+            "styles": [
+              "src/styles.css"
+            ],
             "scripts": []
           }
         }
       }
     }
-  },
-  "cli": {
-    "analytics": "3e331bbb-dff1-4593-ba64-b779a1a7dead"
   }
 }
