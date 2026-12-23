@@ -1,246 +1,344 @@
-<div class="editor">
-  <header class="app-header">
-    <a class="brand" href="#" aria-label="State Machine Studio home">
-      <span class="brand-mark" aria-hidden="true">S</span>
-      <span>State Machine <strong>Studio</strong></span>
-    </a>
-    <div class="document-title">
-      <span class="document-dot" aria-hidden="true"></span>
-      <span>Media player</span>
-      <span class="document-meta">UML state machine</span>
+<div class="studio">
+  <!-- Top bar ------------------------------------------------------------------------------------>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><rect x="11" y="5" width="9" height="6" rx="2"/><rect x="11" y="13" width="9" height="6" rx="2"/><path d="M8.6 12h1.4M10 12c0-3 0-4 1-4M10 12c0 3 0 4 1 4"/></svg>
+      </span>
+      <div class="brand-text">
+        <strong>State Machine Studio</strong>
+        <span>UML 2.5 · Syncfusion Diagram</span>
+      </div>
     </div>
-    <div class="header-actions">
-      <span class="save-state">All changes on this device</span>
-      <button class="button button-primary header-save" type="button" (click)="saveDiagram()">Save diagram</button>
+
+    <nav class="template-switcher" aria-label="Templates">
+      @for (item of templates; track item.id) {
+        <button type="button" class="template-tab" [class.active]="item.id === template.id" (click)="loadTemplate(item)">
+          <span class="template-kicker">{{ item.subtitle }}</span>
+          <span class="template-name">{{ item.title }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost-dark" (click)="validate()">
+        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Validate
+      </button>
+      <div class="menu-anchor">
+        <button type="button" class="btn btn-ghost-dark" (click)="exportOpen = !exportOpen" [attr.aria-expanded]="exportOpen">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>Export
+          <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        @if (exportOpen) {
+          <div class="menu" role="menu">
+            <button type="button" role="menuitem" (click)="exportImage('PNG')"><span class="menu-badge">PNG</span>Image</button>
+            <button type="button" role="menuitem" (click)="exportImage('SVG')"><span class="menu-badge">SVG</span>Vector image</button>
+            <button type="button" role="menuitem" (click)="downloadJson()"><span class="menu-badge">JSON</span>Diagram file</button>
+            <button type="button" role="menuitem" (click)="print()"><span class="menu-badge">⎙</span>Print</button>
+          </div>
+        }
+      </div>
     </div>
   </header>
 
-  <section class="toolbar" aria-label="Editor toolbar">
-    <div class="tool-group">
-      <button type="button" class="tool-button" aria-label="Undo" title="Undo" (click)="diagram?.undo()">↶<span>Undo</span></button>
-      <button type="button" class="tool-button" aria-label="Redo" title="Redo" (click)="diagram?.redo()">↷<span>Redo</span></button>
-    </div>
-    <span class="toolbar-divider" aria-hidden="true"></span>
-    <div class="tool-group">
-      <button type="button" class="tool-button" [class.tool-active]="!isDrawingTransition" title="Select and move elements" (click)="selectTool()">
-        <span class="tool-glyph" aria-hidden="true">↖</span><span>Select</span>
-      </button>
-      <button type="button" class="tool-button" [class.tool-active]="isDrawingTransition" title="Draw a transition" (click)="toggleTransitionTool()">
-        <span class="tool-glyph connector-glyph" aria-hidden="true">↗</span><span>Transition</span>
-      </button>
-      <label class="sr-only" for="connector-style">Transition connector style</label>
-      <select id="connector-style" class="toolbar-select" [value]="connectorType" (change)="setConnectorType($event)">
-        @for (type of connectorTypes; track type) {
-          <option [value]="type">{{ type }}</option>
-        }
-      </select>
-    </div>
-    <span class="toolbar-divider" aria-hidden="true"></span>
-    <div class="tool-group">
-      <button type="button" class="tool-button" title="Add a state" (click)="addState()"><span class="tool-glyph" aria-hidden="true">＋</span><span>Add state</span></button>
-      <button type="button" class="tool-button danger-tool" title="Delete selected element" [disabled]="!selected" (click)="removeSelected()">
-        <span class="tool-glyph" aria-hidden="true">⌫</span><span>Delete</span>
-      </button>
-    </div>
-    <span class="toolbar-spacer"></span>
-    <div class="tool-group view-tools">
-      <button type="button" class="tool-button icon-only" aria-label="Zoom out" title="Zoom out" (click)="zoomOut()">−</button>
-      <button type="button" class="tool-button icon-only" aria-label="Zoom in" title="Zoom in" (click)="zoomIn()">＋</button>
-      <button type="button" class="tool-button" title="Fit diagram to page" (click)="diagram?.fitToPage()"><span class="tool-glyph" aria-hidden="true">□</span><span>Fit</span></button>
-    </div>
-    <span class="toolbar-divider export-divider" aria-hidden="true"></span>
-    <div class="tool-group export-tools">
-      <button type="button" class="tool-button" title="Arrange with hierarchical layout" (click)="applyLayout()"><span class="tool-glyph" aria-hidden="true">⇥</span><span>Arrange</span></button>
-      <button type="button" class="tool-button" title="Download diagram as JSON" (click)="downloadDiagram()"><span class="tool-glyph" aria-hidden="true">↓</span><span>Export</span></button>
-      <button type="button" class="tool-button icon-only" aria-label="Print diagram" title="Print diagram" (click)="printDiagram()">⎙</button>
-    </div>
-  </section>
-
   <main class="workspace">
-    <aside class="palette-panel" aria-label="UML state machine symbols">
-      <div class="panel-heading">
+    <!-- Symbol palette ------------------------------------------------------------------------->
+    <aside class="panel palette-panel" aria-label="UML state machine symbols">
+      <div class="panel-head">
         <div>
-          <h1>Symbols</h1>
-          <p>Drag a symbol onto the canvas</p>
+          <h2>Symbols</h2>
+          <p>Drag onto the canvas</p>
         </div>
-        <span class="count-pill">{{ paletteSymbolIds.length }}</span>
+        <span class="pill">{{ symbolCount }}</span>
       </div>
-      <div #paletteCanvas class="palette-canvas" aria-label="UML state machine symbols"></div>
-      <div class="palette-tip">
-        <span class="tip-icon" aria-hidden="true">✦</span>
-        <p>All UML states, pseudostates and transitions are ready to use.</p>
+      <div #paletteCanvas class="palette-canvas"></div>
+      <div class="legend">
+        <span class="legend-title">Colour key</span>
+        <span><i class="swatch blue"></i>Customer</span>
+        <span><i class="swatch violet"></i>Review / billing</span>
+        <span><i class="swatch teal"></i>Success path</span>
+        <span><i class="swatch amber"></i>Waiting</span>
+        <span><i class="swatch rose"></i>Exception</span>
       </div>
     </aside>
 
-    <section class="canvas-panel">
-      <div class="canvas-heading">
-        <div>
-          <div class="breadcrumb">Workspace <span>/</span> State machine</div>
-          <h2>Media player</h2>
+    <!-- Canvas --------------------------------------------------------------------------------->
+    <section class="stage">
+      <div class="stage-head">
+        <div class="stage-title">
+          <h1>{{ template.title }}</h1>
+          <div class="chips">
+            @for (highlight of template.highlights; track $index) {
+              <span class="chip">{{ highlight }}</span>
+            }
+          </div>
         </div>
-        <div class="canvas-heading-actions">
-          <button type="button" class="button button-subtle" (click)="validateDiagram()">Validate</button>
-          <button type="button" class="button button-subtle" (click)="resetDiagram()">Reset sample</button>
-        </div>
+        <dl class="stats">
+          <div><dt>States</dt><dd>{{ stats.states }}</dd></div>
+          <div><dt>Pseudostates</dt><dd>{{ stats.pseudostates }}</dd></div>
+          <div><dt>Transitions</dt><dd>{{ stats.transitions }}</dd></div>
+          <div><dt>Regions</dt><dd>{{ stats.regions }}</dd></div>
+        </dl>
       </div>
-      <div class="canvas-frame" aria-label="Diagram canvas">
-        <div #diagramCanvas class="diagram-canvas" aria-label="Diagram canvas"></div>
-        <div class="canvas-legend" aria-label="Diagram notation">
-          <span><i class="legend-dot initial-dot"></i>Initial</span>
-          <span><i class="legend-state"></i>State</span>
-          <span><i class="legend-dot final-dot"></i>Final</span>
+
+      <div class="canvas-frame">
+        <div #diagramCanvas id="stateMachineDiagram" class="diagram-canvas"></div>
+
+        <!-- Floating tool bar -->
+        <div class="floating-toolbar" role="toolbar" aria-label="Editing tools">
+          <button type="button" class="icon-btn" [class.on]="!isDrawingTransition" title="Select (V)" aria-label="Select" (click)="selectTool()">
+            <svg viewBox="0 0 24 24"><path d="m5 3 14 7-6 2-2 6z" class="fill"/></svg>
+          </button>
+          <button type="button" class="icon-btn" [class.on]="isDrawingTransition" title="Draw a transition" aria-label="Draw a transition" (click)="toggleTransitionTool()">
+            <svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M7 17 17 7m0 0h-6m6 0v6"/></svg>
+          </button>
+          <select class="mini-select" aria-label="Transition style" [value]="connectorType" (change)="setConnectorType($event)">
+            @for (type of connectorTypes; track type) { <option [value]="type">{{ type }}</option> }
+          </select>
+          <span class="sep"></span>
+          <button type="button" class="icon-btn" title="Add a state" aria-label="Add a state" (click)="addState()">
+            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="12" rx="3"/><path d="M20 3v6m-3-3h6"/></svg>
+          </button>
+          <button type="button" class="icon-btn danger" title="Delete selection" aria-label="Delete selection" [disabled]="!selected" (click)="removeSelected()">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>
+          </button>
+          <span class="sep"></span>
+          <button type="button" class="icon-btn" title="Undo" aria-label="Undo" (click)="undo()">
+            <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+          </button>
+          <button type="button" class="icon-btn" title="Redo" aria-label="Redo" (click)="redo()">
+            <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/></svg>
+          </button>
+          <span class="sep"></span>
+          <button type="button" class="icon-btn" title="Edit model JSON" aria-label="Edit model JSON" (click)="openJson()">
+            <svg viewBox="0 0 24 24"><path d="M8 4c-2 0-2 2-2 4s-1 4-2 4c1 0 2 2 2 4s0 4 2 4M16 4c2 0 2 2 2 4s1 4 2 4c-1 0-2 2-2 4s0 4-2 4"/></svg>
+          </button>
+          <label class="icon-btn" title="Open a saved diagram" aria-label="Open a saved diagram">
+            <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <input type="file" accept="application/json,.json" (change)="uploadJson($event)" hidden>
+          </label>
         </div>
-      </div>
-      <div class="status-bar" role="status" aria-live="polite">
-        <span class="status-indicator" aria-hidden="true"></span>
-        <span>{{ statusMessage }}</span>
-        <span class="status-spacer"></span>
-        <span class="status-hint">Scroll to zoom · drag to pan</span>
+
+        <!-- Zoom controls -->
+        <div class="zoom-controls">
+          <button type="button" aria-label="Zoom out" (click)="zoom(-0.2)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <span>{{ zoomPercent }}%</span>
+          <button type="button" aria-label="Zoom in" (click)="zoom(0.2)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" aria-label="Fit to page" title="Fit to page" (click)="fit()"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+
+        @if (toast) {
+          <div class="toast" role="status">{{ toast }}</div>
+        }
       </div>
     </section>
 
-    <aside class="properties-panel" aria-label="Properties">
-      <div class="panel-heading properties-heading">
-        <div>
-          <h2>Properties</h2>
-          <p>{{ selectedLabel }}</p>
-        </div>
-        <span class="inspector-icon" aria-hidden="true">☷</span>
-      </div>
-
-      @if (selected) {
-        <div class="properties-content">
-          @if (selected.type === 'State' || selected.type === 'Pseudostate') {
-            <section class="property-section">
-              <h3>Element</h3>
-              <label class="field-label">Name
-                <input type="text" [value]="propertyValue('name')" (change)="onPropertyChange('name', $event)">
-              </label>
-              @if (selected.type === 'State') {
-                <label class="field-label">State kind
-                  <select [value]="propertyValue('type') || 'Simple'" (change)="onPropertyChange('type', $event)">
-                    @for (type of stateTypes; track type) { <option [value]="type">{{ type }}</option> }
-                  </select>
-                </label>
-                <div class="field-row">
-                  <label class="field-label">Width<input type="number" min="48" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
-                  <label class="field-label">Height<input type="number" min="36" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
-                </div>
-                <label class="check-field"><input type="checkbox" [checked]="selected.element['showBehaviors'] !== false" (change)="onPropertyChange('showBehaviors', $event)"> Show behaviors</label>
-                <h4 class="subsection-title">Behavior</h4>
-                <label class="field-label">Entry
-                  <input type="text" [value]="behaviorValue('Entry')" (change)="updateBehavior('Entry', $event)">
-                </label>
-                <label class="field-label">Do
-                  <input type="text" [value]="behaviorValue('Do')" (change)="updateBehavior('Do', $event)">
-                </label>
-                <label class="field-label">Exit
-                  <input type="text" [value]="behaviorValue('Exit')" (change)="updateBehavior('Exit', $event)">
-                </label>
-              }
-              @if (selected.type === 'Pseudostate') {
-                <label class="field-label">Pseudostate kind
-                  <select [value]="propertyValue('type')" (change)="onPropertyChange('type', $event)">
-                    @for (type of pseudostateTypes; track type) { <option [value]="type">{{ type }}</option> }
-                  </select>
-                </label>
-                <label class="field-label">Orientation
-                  <select [value]="propertyValue('orientation') || 'Horizontal'" (change)="onPropertyChange('orientation', $event)">
-                    <option>Horizontal</option><option>Vertical</option>
-                  </select>
-                </label>
-              }
-            </section>
-          }
-
-          @if (selected.type === 'Transition') {
-            <section class="property-section">
-              <h3>Transition</h3>
-              <label class="field-label">Trigger<input type="text" [value]="propertyValue('trigger')" (change)="onPropertyChange('trigger', $event)"></label>
-              <label class="field-label">Guard<input type="text" [value]="propertyValue('guard')" (change)="onPropertyChange('guard', $event)"></label>
-              <label class="field-label">Effect<input type="text" [value]="propertyValue('effect')" (change)="onPropertyChange('effect', $event)"></label>
-              <label class="field-label">Connector type
-                <select [value]="propertyValue('connectorType') || 'Orthogonal'" (change)="onPropertyChange('connectorType', $event)">
-                  @for (type of connectorTypes; track type) { <option [value]="type">{{ type }}</option> }
-                </select>
-              </label>
-              <label class="field-label">Kind
-                <select [value]="propertyValue('kind') || 'External'" (change)="onPropertyChange('kind', $event)">
-                  <option>External</option><option>Local</option><option>Internal</option>
-                </select>
-              </label>
-              <label class="field-label">Label display
-                <select [value]="propertyValue('labelDisplay') || 'Full'" (change)="onPropertyChange('labelDisplay', $event)">
-                  @for (display of labelDisplays; track display) { <option [value]="display">{{ display }}</option> }
-                </select>
-              </label>
-            </section>
-          }
-
-          <section class="property-section">
-            <h3>Appearance</h3>
-            @if (selected.type !== 'Transition') {
-              <label class="field-label color-field">Fill color
-                <input type="color" [value]="styleValue('fill', '#ffffff')" (input)="onStyleChange('fill', $event)">
-              </label>
+    <!-- Inspector ------------------------------------------------------------------------------>
+    <aside class="panel inspector">
+      <div class="tabs" role="tablist">
+          <button type="button" role="tab" [class.active]="tab === 'properties'" (click)="tab = 'properties'">Properties</button>
+          <button type="button" role="tab" [class.active]="tab === 'issues'" (click)="tab = 'issues'">
+            Issues
+            @if (validated) {
+              <span class="count" [class.ok]="!issues.length" [class.bad]="errorCount > 0">{{ issues.length }}</span>
             }
-            <label class="field-label color-field">Line color
-              <input type="color" [value]="styleValue('strokeColor', '#23383b')" (input)="onStyleChange('strokeColor', $event)">
-            </label>
-            <label class="field-label">Line width
-              <input type="number" min="0.5" max="8" step="0.5" [value]="styleValue('strokeWidth', '1.5')" (change)="onStyleChange('strokeWidth', $event)">
-            </label>
-            <label class="field-label color-field">Text color
-              <input type="color" [value]="textStyleValue('color', '#203235')" (input)="onTextStyleChange('color', $event)">
-            </label>
-            <label class="field-label">Font size
-              <input type="number" min="8" max="28" [value]="textStyleValue('fontSize', '12')" (change)="onTextStyleChange('fontSize', $event)">
-            </label>
-          </section>
+          </button>
+          <button type="button" role="tab" [class.active]="tab === 'activity'" (click)="tab = 'activity'">
+            Activity <span class="count neutral">{{ activity.length }}</span>
+          </button>
         </div>
-      } @else {
-        <div class="properties-content">
-          <section class="property-section">
-            <h3>Diagram</h3>
-            <label class="field-label">Diagram name
-              <input type="text" [value]="diagramName" (change)="setDiagramOption('name', $event)">
-            </label>
-            <label class="field-label">Validation mode
-              <select [value]="validationMode" (change)="setDiagramOption('validationMode', $event)">
-                @for (mode of validationModes; track mode) { <option [value]="mode" [selected]="mode === validationMode">{{ mode }}</option> }
-              </select>
-            </label>
-            <label class="field-label">Transition labels
-              <select [value]="labelDisplay" (change)="setDiagramOption('labelDisplay', $event)">
-                @for (display of labelDisplays; track display) { <option [value]="display">{{ display }}</option> }
-              </select>
-            </label>
-            <p class="field-help">Select an element on the canvas to inspect its UML properties and appearance.</p>
-          </section>
-          <section class="property-section">
-            <h3>Tools</h3>
-            <button type="button" class="wide-button" (click)="validateDiagram()">Run validation <span>→</span></button>
-            <button type="button" class="wide-button" (click)="applyLayout()">Apply hierarchical layout <span>→</span></button>
-            <button type="button" class="wide-button" (click)="resetDiagram()">Restore sample <span>↺</span></button>
-          </section>
-          <section class="help-card">
-            <span class="help-kicker">QUICK TIP</span>
-            <p>Use the transition tool, then drag from a source to a target to connect states.</p>
-          </section>
-        </div>
-      }
 
-      <div class="json-drawer" [class.json-drawer-open]="showJson">
-        <div class="json-drawer-heading">
-          <span>Diagram JSON</span>
-          <button type="button" aria-label="Close JSON editor" (click)="showJson = false">×</button>
-        </div>
-        <textarea aria-label="Diagram JSON" [value]="serializedDiagram" (input)="onJsonChange($event)" spellcheck="false"></textarea>
-        <div class="json-actions">
-          <button type="button" class="button button-subtle" (click)="loadDiagram()">Load JSON</button>
-          <button type="button" class="button button-primary" (click)="saveDiagram()">Refresh</button>
-        </div>
+      <div class="tab-body">
+          @switch (tab) {
+            @case ('properties') {
+              @if (selected) {
+                <div class="selection-head">
+                  <span class="kind-badge">{{ selected.type }}</span>
+                  <strong>{{ propertyValue('name') || selected.id }}</strong>
+                </div>
+
+                @if (selected.type === 'State' || selected.type === 'Pseudostate') {
+                  <section class="group">
+                    <h3>General</h3>
+                    <label class="field">Name<input type="text" [value]="propertyValue('name')" (change)="onPropertyChange('name', $event)"></label>
+                    @if (selected.type === 'State') {
+                      <div class="field-row">
+                        <label class="field">Width<input type="number" min="48" [value]="propertyValue('width')" (change)="onPropertyChange('width', $event)"></label>
+                        <label class="field">Height<input type="number" min="36" [value]="propertyValue('height')" (change)="onPropertyChange('height', $event)"></label>
+                      </div>
+                      <label class="switch"><input type="checkbox" [checked]="selected.element['showBehaviors'] !== false" (change)="onPropertyChange('showBehaviors', $event)"><span></span>Show behaviors</label>
+                    } @else {
+                      <label class="field">Kind
+                        <select [value]="propertyValue('type')" (change)="onPropertyChange('type', $event)">
+                          @for (type of pseudostateTypes; track type) { <option [value]="type">{{ type }}</option> }
+                        </select>
+                      </label>
+                    }
+                  </section>
+                  @if (selected.type === 'State') {
+                    <section class="group">
+                      <h3>Behaviors</h3>
+                      <label class="field prefixed"><span>entry /</span><input type="text" placeholder="action()" [value]="behaviorValue('Entry')" (change)="updateBehavior('Entry', $event)"></label>
+                      <label class="field prefixed"><span>do /</span><input type="text" placeholder="activity()" [value]="behaviorValue('Do')" (change)="updateBehavior('Do', $event)"></label>
+                      <label class="field prefixed"><span>exit /</span><input type="text" placeholder="action()" [value]="behaviorValue('Exit')" (change)="updateBehavior('Exit', $event)"></label>
+                    </section>
+                    <section class="group">
+                      <h3>Colour</h3>
+                      <div class="tone-row">
+                        @for (tone of tones; track tone) {
+                          <button type="button" class="tone {{ tone }}" [attr.aria-label]="tone" (click)="applyTone(tone)"></button>
+                        }
+                      </div>
+                    </section>
+                  }
+                }
+
+                @if (selected.type === 'Transition') {
+                  <section class="group">
+                    <h3>Label</h3>
+                    <div class="label-preview">
+                      <span class="tok trigger" [class.ghost]="!propertyValue('trigger')">{{ propertyValue('trigger') || 'trigger' }}</span>
+                      <span class="tok guard" [class.ghost]="!propertyValue('guard')">[{{ propertyValue('guard') || 'guard' }}]</span>
+                      <span class="tok effect" [class.ghost]="!propertyValue('effect')">/ {{ propertyValue('effect') || 'effect' }}</span>
+                    </div>
+                    <label class="field">Trigger<input type="text" [value]="propertyValue('trigger')" (change)="onPropertyChange('trigger', $event)"></label>
+                    <label class="field">Guard<input type="text" [value]="propertyValue('guard')" (change)="onPropertyChange('guard', $event)"></label>
+                    <label class="field">Effect<input type="text" [value]="propertyValue('effect')" (change)="onPropertyChange('effect', $event)"></label>
+                  </section>
+                  <section class="group">
+                    <h3>Routing</h3>
+                    <div class="field-row">
+                      <label class="field">Line
+                        <select [value]="propertyValue('connectorType') || 'Orthogonal'" (change)="onPropertyChange('connectorType', $event)">
+                          @for (type of connectorTypes; track type) { <option [value]="type">{{ type }}</option> }
+                        </select>
+                      </label>
+                      <label class="field">Label display
+                        <select [value]="propertyValue('labelDisplay') || 'Full'" (change)="onPropertyChange('labelDisplay', $event)">
+                          @for (display of labelDisplays; track display) { <option [value]="display">{{ display }}</option> }
+                        </select>
+                      </label>
+                    </div>
+                  </section>
+                }
+
+                @if (selected.type === 'Note') {
+                  <section class="group">
+                    <h3>Note</h3>
+                    <label class="field">Text<textarea rows="4" [value]="propertyValue('text')" (change)="onPropertyChange('text', $event)"></textarea></label>
+                  </section>
+                }
+
+                <section class="group">
+                  <h3>Appearance</h3>
+                  <div class="field-row">
+                    @if (selected.type !== 'Transition') {
+                      <label class="field color">Fill<input type="color" [value]="styleValue('fill', '#ffffff')" (change)="onStyleChange('fill', $event)"></label>
+                    }
+                    <label class="field color">Line<input type="color" [value]="styleValue('strokeColor', '#334155')" (change)="onStyleChange('strokeColor', $event)"></label>
+                    <label class="field color">Text<input type="color" [value]="textStyleValue('color', '#0f172a')" (change)="onTextStyleChange('color', $event)"></label>
+                  </div>
+                  <div class="field-row">
+                    <label class="field">Line width<input type="number" min="0.5" max="8" step="0.5" [value]="styleValue('strokeWidth', '1.5')" (change)="onStyleChange('strokeWidth', $event)"></label>
+                    <label class="field">Font size<input type="number" min="8" max="28" [value]="textStyleValue('fontSize', '12')" (change)="onTextStyleChange('fontSize', $event)"></label>
+                  </div>
+                </section>
+              } @else {
+                <div class="empty-hint">
+                  <svg viewBox="0 0 24 24"><path d="m5 3 14 7-6 2-2 6z"/></svg>
+                  <p><strong>Select an element</strong> to edit its name, behaviors, transition label and colours.</p>
+                </div>
+                <section class="group">
+                  <h3>Diagram</h3>
+                  <label class="field">Validation mode
+                    <select [value]="validationMode" (change)="setDiagramOption('validationMode', $event)">
+                      @for (mode of validationModes; track mode) { <option [value]="mode" [selected]="mode === validationMode">{{ mode }}</option> }
+                    </select>
+                  </label>
+                  <label class="field">Transition labels
+                    <select [value]="labelDisplay" (change)="setDiagramOption('labelDisplay', $event)">
+                      @for (display of labelDisplays; track display) { <option [value]="display">{{ display }}</option> }
+                    </select>
+                  </label>
+                </section>
+                <section class="tip-card">
+                  <span class="tip-kicker">Try it</span>
+                  <ul>
+                    <li>Use Validate to check the model against UML rules.</li>
+                    <li>Double-click a state to rename it on the canvas.</li>
+                    <li>Choose the transition tool, then drag between two states.</li>
+                  </ul>
+                </section>
+              }
+            }
+
+            @case ('issues') {
+              @if (!validated) {
+                <div class="empty-hint">
+                  <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                  <p>Check the model against the <strong>UML 2.5 state machine rules</strong>.</p>
+                  <button type="button" class="btn btn-primary small" (click)="validate()">Run validation</button>
+                </div>
+              } @else if (!issues.length) {
+                <div class="all-good">
+                  <span class="big-check"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  <strong>No issues found</strong>
+                  <p>This state machine follows every UML rule the Diagram checks.</p>
+                </div>
+              } @else {
+                <p class="issue-summary"><b class="err">{{ errorCount }}</b> errors · <b class="warn">{{ warningCount }}</b> warnings</p>
+                <ul class="issue-list">
+                  @for (issue of issues; track $index) {
+                    <li>
+                      <button type="button" class="issue" (click)="focusIssue(issue)">
+                        <span class="sev" [class.err]="issue.severity === 'Error'">{{ issue.severity }}</span>
+                        <span class="issue-text">{{ issue.message }}</span>
+                        <span class="issue-meta">{{ issue.rule }} · {{ issue.elementId }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+
+            @case ('activity') {
+              <p class="activity-intro">Live feed of the <code>stateMachineElementChange</code> and <code>stateMachineValidation</code> events.</p>
+              <ul class="feed">
+                @for (entry of activity; track $index) {
+                  <li class="feed-item {{ entry.kind }}">
+                    <span class="feed-dot"></span>
+                    <div>
+                      <strong>{{ entry.title }}</strong>
+                      <span>{{ entry.detail }}</span>
+                    </div>
+                    <time>{{ entry.time }}</time>
+                  </li>
+                }
+              </ul>
+            }
+          }
       </div>
     </aside>
   </main>
+
+  <!-- JSON editor -->
+  @if (showJson) {
+    <div class="drawer-backdrop" (click)="showJson = false"></div>
+    <section class="drawer" aria-label="Model JSON">
+      <header>
+        <div>
+          <h2>umlStateMachineDiagramModel</h2>
+          <p>Edit the model and apply it to the diagram.</p>
+        </div>
+        <button type="button" class="icon-btn" aria-label="Close" (click)="showJson = false">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <textarea spellcheck="false" [value]="serializedDiagram" (input)="onJsonChange($event)"></textarea>
+      <footer>
+        <button type="button" class="btn btn-ghost" (click)="showJson = false">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="applyJson()">Apply to diagram</button>
+      </footer>
+    </section>
+  }
 </div>

@@ -1,37 +1,27 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import {
   AvoidLineOverlapping,
   BpmnDiagrams,
-  ComplexHierarchicalTree,
+  ConnectorModel,
   Diagram,
   DiagramConstraints,
   DiagramTools,
-  HierarchicalTree,
   IExportOptions,
-  LineRouting,
   NodeModel,
-  ConnectorModel,
   PrintAndExport,
+  SnapConstraints,
   SymbolInfo,
   SymbolPalette,
   UmlStateMachine,
   UmlStateMachineElementType,
+  UmlStateMachineValidationResult,
   UmlStatePseudostateType,
-  UmlStateType,
   UndoRedo,
   getUmlStateMachineSymbols
 } from '@syncfusion/ej2-diagrams';
-import { createStateMachineSample } from './state-machine-sample';
+import { StateMachineTemplate, stateMachineTemplates, toned, transitionLook } from './state-machine-templates';
 
-Diagram.Inject(
-  UmlStateMachine,
-  UndoRedo,
-  PrintAndExport,
-  HierarchicalTree,
-  ComplexHierarchicalTree,
-  LineRouting,
-  AvoidLineOverlapping
-);
+Diagram.Inject(UmlStateMachine, UndoRedo, PrintAndExport, AvoidLineOverlapping);
 SymbolPalette.Inject(BpmnDiagrams);
 
 interface SelectedElement {
@@ -39,6 +29,16 @@ interface SelectedElement {
   id: string;
   element: Record<string, unknown>;
 }
+
+interface ActivityEntry {
+  kind: 'change' | 'warning' | 'error' | 'info';
+  title: string;
+  detail: string;
+  time: string;
+}
+
+type InspectorTab = 'properties' | 'issues' | 'activity';
+type ConnectorType = 'Orthogonal' | 'Straight' | 'Bezier';
 
 @Component({
   selector: 'app-root',
@@ -50,51 +50,84 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('diagramCanvas', { static: true }) diagramCanvas!: ElementRef<HTMLDivElement>;
   @ViewChild('paletteCanvas', { static: true }) paletteCanvas!: ElementRef<HTMLDivElement>;
 
-  readonly sampleModel = createStateMachineSample();
-  readonly paletteSymbolIds = getUmlStateMachineSymbols().map((symbol) => symbol.id as string);
-  readonly stateTypes = Object.values(UmlStateType);
+  readonly templates = stateMachineTemplates;
   readonly pseudostateTypes = Object.values(UmlStatePseudostateType);
-  readonly connectorTypes = ['Orthogonal', 'Straight', 'Bezier'];
+  readonly connectorTypes: ConnectorType[] = ['Orthogonal', 'Straight', 'Bezier'];
   readonly validationModes = ['Strict', 'Warn', 'None'];
   readonly labelDisplays = ['Full', 'TriggerGuard', 'TriggerOnly', 'None'];
+  readonly paletteSymbols = getUmlStateMachineSymbols().filter((symbol) => symbol.id !== 'uml_Transition');
+  readonly symbolCount = this.paletteSymbols.length;
+  readonly tones = ['blue', 'violet', 'teal', 'amber', 'rose', 'slate'] as const;
 
   diagram: Diagram | null = null;
   palette: SymbolPalette | null = null;
+
+  template: StateMachineTemplate = stateMachineTemplates[0];
   selected: SelectedElement | null = null;
-  selectedLabel = 'Diagram settings';
-  statusMessage = 'Ready · drag a symbol onto the canvas to extend the model';
-  connectorType = 'Orthogonal';
+  tab: InspectorTab = 'properties';
+  connectorType: ConnectorType = 'Orthogonal';
   validationMode = 'Warn';
   labelDisplay = 'Full';
-  diagramName = 'Media player';
-  serializedDiagram = '';
+  zoomPercent = 100;
+  stats = { states: 0, pseudostates: 0, transitions: 0, regions: 0 };
+
+  issues: UmlStateMachineValidationResult[] = [];
+  validated = false;
+  activity: ActivityEntry[] = [];
+  toast = '';
+  exportOpen = false;
   showJson = false;
+  serializedDiagram = '';
+
   private elementCounter = 1;
+  private toastTimer = 0;
+
+  constructor(private zone: NgZone, private changes: ChangeDetectorRef) {}
 
   get isDrawingTransition(): boolean {
     return this.diagram?.tool === DiagramTools.DrawOnce;
+  }
+
+  get errorCount(): number {
+    return this.issues.filter((issue) => issue.severity === 'Error').length;
+  }
+
+  get warningCount(): number {
+    return this.issues.filter((issue) => issue.severity === 'Warning').length;
   }
 
   ngAfterViewInit(): void {
     this.diagram = new Diagram({
       width: '100%',
       height: '100%',
-      // EJ2 throws while completing UML transitions when line routing is enabled.
-      constraints:
-        DiagramConstraints.Default |
-        DiagramConstraints.UndoRedo |
-        DiagramConstraints.AvoidLineOverlapping,
-      snapSettings: { constraints: 0 },
-      umlStateMachineDiagramModel: createStateMachineSample(),
-      selectionChange: () => window.setTimeout(() => this.refreshSelection(), 0),
-      stateMachineValidation: (args) => {
-        this.statusMessage = `${args.severity}: ${args.message}`;
+      constraints: DiagramConstraints.Default | DiagramConstraints.UndoRedo | DiagramConstraints.AvoidLineOverlapping,
+      backgroundColor: '#F7F9FC',
+      snapSettings: {
+        constraints: SnapConstraints.ShowLines,
+        gridType: 'Dots',
+        horizontalGridlines: { lineColor: '#C9D3E3', lineIntervals: [1, 19] },
+        verticalGridlines: { lineColor: '#C9D3E3', lineIntervals: [1, 19] }
       },
-      stateMachineElementChange: (args) => {
+      umlStateMachineDiagramModel: this.template.create(),
+      selectionChange: () => window.setTimeout(() => this.zone.run(() => this.refreshSelection()), 0),
+      scrollChange: () => this.zone.run(() => {
+        this.zoomPercent = Math.round((this.diagram?.scrollSettings.currentZoom || 1) * 100);
+      }),
+      historyChange: () => this.zone.run(() => this.refreshStats()),
+      stateMachineValidation: (args) => this.zone.run(() => {
+        this.log(args.severity === 'Error' ? 'error' : 'warning', String(args.rule), args.message);
+      }),
+      stateMachineElementChange: (args) => this.zone.run(() => {
         if (args.state === 'Changed' && args.source !== 'Load') {
-          this.statusMessage = `${args.action} ${args.elementType}: ${args.elementId}`;
+          if (args.action === 'Add' && args.elementType === UmlStateMachineElementType.Transition &&
+            args.source === 'Interaction' && args.interaction === 'Draw' && this.connectorType !== 'Orthogonal') {
+            this.diagram?.updateStateMachineElement(UmlStateMachineElementType.Transition, args.elementId, {
+              connectorType: this.connectorType
+            });
+          }
+          this.log('change', `${args.action} ${args.elementType}`, args.elementId);
         }
-      }
+      })
     });
     this.diagram.appendTo(this.diagramCanvas.nativeElement);
 
@@ -102,101 +135,132 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       width: '100%',
       height: '100%',
       expandMode: 'Multiple',
-      palettes: [{ id: 'uml-state-machine', title: 'State machine', expanded: true, symbols: getUmlStateMachineSymbols() }],
-      symbolHeight: 48,
-      symbolWidth: 72,
-      symbolPreview: { height: 56, width: 120 },
+      palettes: [{ id: 'uml-state-machine', title: 'UML state machine', expanded: true, symbols: this.paletteSymbols }],
+      symbolHeight: 72,
+      symbolWidth: 94,
+      symbolMargin: { left: 4, right: 4, top: 6, bottom: 6 },
+      symbolPreview: { height: 64, width: 120 },
       enableSearch: true,
+
       getSymbolInfo: (symbol: NodeModel | ConnectorModel): SymbolInfo => {
         const title = (symbol.id || '').replace('uml_', '').replace(/([a-z])([A-Z])/g, '$1 $2');
-        return { description: { text: title }, tooltip: title };
+        // Pseudostates are small fixed-size shapes: draw them at their real size instead of stretching them.
+        const node = symbol as NodeModel;
+        const small = (node.width || 0) <= 40 && (node.height || 0) <= 40;
+        return { description: { text: title, overflow: 'Wrap' }, tooltip: title, fit: !small };
       }
     });
     this.palette.appendTo(this.paletteCanvas.nativeElement);
-    this.diagram.fitToPage();
-    this.refreshSelection();
+    // With search turned on the palette does not open its first group by itself, so it is opened here.
+    window.setTimeout(() => {
+      const header = this.paletteCanvas.nativeElement.querySelector('.e-acrdn-header[aria-expanded="true"]') as HTMLElement | null;
+      header?.click();
+    }, 0);
+
+    this.refreshStats();
+    this.log('info', 'Template loaded', this.template.title);
+    this.changes.detectChanges();
+    window.setTimeout(() => this.zone.run(() => this.fit()), 60);
   }
 
   ngOnDestroy(): void {
+    window.clearTimeout(this.toastTimer);
     this.palette?.destroy();
     this.diagram?.destroy();
   }
 
+  // Templates -------------------------------------------------------------------------------------
+
+  loadTemplate(template: StateMachineTemplate): void {
+    if (!this.diagram) return;
+    this.template = template;
+    this.diagram.umlStateMachineDiagramModel = template.create();
+    this.diagram.dataBind();
+    this.diagram.clearHistory();
+    this.selected = null;
+    this.issues = [];
+    this.validated = false;
+    this.fit();
+    this.refreshStats();
+    this.log('info', 'Template loaded', template.title);
+    this.notify(`${template.title} loaded`);
+  }
+
+  // Editing ---------------------------------------------------------------------------------------
+
   addState(): void {
     if (!this.diagram) return;
-    const id = `state${this.elementCounter++}`;
+    const n = this.elementCounter++;
+    const center = this.visibleCenter();
     this.diagram.addStateMachineElement(UmlStateMachineElementType.State, {
-      id,
-      name: `New state ${this.elementCounter - 1}`,
-      offsetX: 250 + (this.elementCounter % 4) * 55,
-      offsetY: 520 + (this.elementCounter % 3) * 45
-    });
-    this.statusMessage = 'State added to the diagram';
+      id: `state${n}`,
+      name: `New state ${n}`,
+      offsetX: center.x + (n % 3) * 30,
+      offsetY: center.y + (n % 3) * 30,
+      ...toned('blue')
+    } as never);
+    this.notify('State added');
   }
 
   removeSelected(): void {
-    if (!this.diagram || !this.selected) {
-      this.statusMessage = 'Select a state, pseudostate, transition, or note to remove it';
-      return;
-    }
+    if (!this.diagram || !this.selected) return;
     this.diagram.removeStateMachineElement(this.selected.type, this.selected.id);
     this.selected = null;
-    this.statusMessage = 'Selected element removed';
     this.refreshSelection();
   }
 
   toggleTransitionTool(): void {
     if (!this.diagram) return;
-    const active = this.diagram.tool === DiagramTools.DrawOnce;
+    const active = this.isDrawingTransition;
     this.diagram.tool = active ? DiagramTools.Default : DiagramTools.DrawOnce;
-    this.diagram.drawingObject = active ? {} as NodeModel : { type: this.connectorType } as ConnectorModel;
-    this.statusMessage = active
-      ? 'Select tool active'
-      : `Transition tool · drag between two elements (${this.connectorType})`;
+    this.diagram.drawingObject = active
+      ? {} as NodeModel
+      : { type: this.connectorType, style: transitionLook.style } as ConnectorModel;
+    this.notify(active ? 'Select tool' : 'Drag from one state to another to add a transition');
   }
 
   selectTool(): void {
     if (!this.diagram) return;
     this.diagram.tool = DiagramTools.Default;
     this.diagram.drawingObject = {} as NodeModel;
-    this.statusMessage = 'Select tool active';
   }
 
   setConnectorType(event: Event): void {
-    this.connectorType = (event.target as HTMLSelectElement).value;
-    if (this.diagram?.tool === DiagramTools.DrawOnce) {
-      this.diagram.drawingObject = { type: this.connectorType } as never;
+    const type = (event.target as HTMLSelectElement).value;
+    if (type !== 'Orthogonal' && type !== 'Straight' && type !== 'Bezier') {
+      this.notify(`Unsupported transition style: ${type}`);
+      return;
     }
-    if (this.selected?.type === UmlStateMachineElementType.Transition) {
-      this.updateSelected('connectorType', this.connectorType);
+    this.connectorType = type;
+    if (this.isDrawingTransition && this.diagram) {
+      this.diagram.drawingObject = { type: this.connectorType } as ConnectorModel;
     }
   }
 
   updateSelected(key: string, value: unknown): void {
+    this.applyToSelected({ [key]: value });
+  }
+
+  /** Updates the selected element through the state machine API and keeps it selected. */
+  private applyToSelected(change: Record<string, unknown>): void {
     if (!this.diagram || !this.selected) return;
-    this.diagram.updateStateMachineElement(
-      this.selected.type,
-      this.selected.id,
-      { [key]: value } as never
-    );
+    const { type, id } = this.selected;
+    this.diagram.updateStateMachineElement(type, id, change as never);
+    // Updating re-creates the element's diagram objects, which clears the selection; select it again.
+    const item = (this.diagram.nameTable as Record<string, NodeModel>)[`sm_${id}`];
+    if (item) this.diagram.select([item]);
     this.refreshSelection();
-  }
-
-  updateSelectedStyle(key: string, value: unknown): void {
-    if (!this.selected) return;
-    const style = (this.selected.element['style'] || {}) as Record<string, unknown>;
-    this.updateSelected('style', { ...style, [key]: value });
-  }
-
-  updateSelectedTextStyle(key: string, value: unknown): void {
-    if (!this.selected) return;
-    const textStyle = (this.selected.element['textStyle'] || {}) as Record<string, unknown>;
-    this.updateSelected('textStyle', { ...textStyle, [key]: value });
   }
 
   propertyValue(key: string): string {
     const value = this.selected?.element[key];
-    return value === undefined || value === null ? '' : String(value);
+    if (value !== undefined && value !== null) return String(value);
+    if ((key === 'width' || key === 'height') && this.selected?.type === UmlStateMachineElementType.State) {
+      const node = (this.diagram?.nameTable as Record<string, NodeModel> | undefined)?.[`sm_${this.selected.id}`];
+      const dimension = node?.[key];
+      return dimension === undefined || dimension === null ? '' : String(dimension);
+    }
+    return '';
   }
 
   styleValue(key: string, fallback: string): string {
@@ -213,20 +277,24 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     const input = event.target as HTMLInputElement | HTMLSelectElement;
     const value = input instanceof HTMLInputElement && input.type === 'checkbox'
       ? input.checked
-      : input instanceof HTMLInputElement && input.type === 'number'
-        ? Number(input.value)
-        : input.value;
+      : input instanceof HTMLInputElement && input.type === 'number' ? Number(input.value) : input.value;
     this.updateSelected(key, value);
   }
 
   onStyleChange(key: string, event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.updateSelectedStyle(key, input.type === 'number' ? Number(input.value) : input.value);
+    const style = (this.selected?.element['style'] || {}) as Record<string, unknown>;
+    this.updateSelected('style', { ...style, [key]: input.type === 'number' ? Number(input.value) : input.value });
   }
 
   onTextStyleChange(key: string, event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.updateSelectedTextStyle(key, input.type === 'number' ? Number(input.value) : input.value);
+    const style = (this.selected?.element['textStyle'] || {}) as Record<string, unknown>;
+    this.updateSelected('textStyle', { ...style, [key]: input.type === 'number' ? Number(input.value) : input.value });
+  }
+
+  applyTone(tone: (typeof this.tones)[number]): void {
+    this.applyToSelected(toned(tone) as Record<string, unknown>);
   }
 
   behaviorValue(type: string): string {
@@ -237,43 +305,63 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   updateBehavior(type: string, event: Event): void {
     if (!this.selected) return;
-    const value = (event.target as HTMLInputElement).value;
-    const behaviors = (this.selected.element['behaviors'] as Array<Record<string, unknown>> | undefined || [])
+    const value = (event.target as HTMLInputElement).value.trim();
+    const behaviors = ((this.selected.element['behaviors'] as Array<Record<string, unknown>> | undefined) || [])
       .filter((item) => item['type'] !== type);
     if (value) behaviors.push({ type, behavior: value });
     this.updateSelected('behaviors', behaviors);
   }
 
-  setDiagramOption(key: 'name' | 'validationMode' | 'labelDisplay', event: Event): void {
-    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
-    if (key === 'name') this.diagramName = value;
+  setDiagramOption(key: 'validationMode' | 'labelDisplay', event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
     if (key === 'validationMode') this.validationMode = value;
     if (key === 'labelDisplay') this.labelDisplay = value;
     if (!this.diagram) return;
-    const model = JSON.parse(this.diagram.saveDiagram()) as Record<string, Record<string, unknown>>;
-    const stateMachineModel = model['umlStateMachineDiagramModel'];
-    stateMachineModel[key] = value;
-    this.diagram.umlStateMachineDiagramModel = stateMachineModel as never;
+    const model = JSON.parse(this.diagram.saveDiagram())['umlStateMachineDiagramModel'] as Record<string, unknown>;
+    model[key] = value;
+    this.diagram.umlStateMachineDiagramModel = model as never;
+    this.diagram.dataBind();
   }
 
-  saveDiagram(): void {
+  // Validation ------------------------------------------------------------------------------------
+
+  validate(): void {
     if (!this.diagram) return;
-    this.serializedDiagram = this.diagram.saveDiagram();
-    this.showJson = true;
-    this.statusMessage = `Diagram JSON ready · ${this.serializedDiagram.length.toLocaleString()} characters`;
+    this.issues = this.diagram.validateStateMachine();
+    this.validated = true;
+    this.tab = 'issues';
+    this.notify(this.issues.length ? `${this.issues.length} issue${this.issues.length === 1 ? '' : 's'} found` :
+      'Validation passed');
   }
 
-  loadDiagram(): void {
-    if (!this.diagram || !this.serializedDiagram.trim()) {
-      this.statusMessage = 'Paste diagram JSON into the editor before loading';
-      return;
+  focusIssue(issue: UmlStateMachineValidationResult): void {
+    if (!this.diagram) return;
+    const item = (this.diagram.nameTable as Record<string, NodeModel & { wrapper: { bounds: never } }>)[`sm_${issue.elementId}`];
+    if (item) {
+      this.diagram.select([item]);
+      this.diagram.bringIntoView(item.wrapper.bounds);
     }
+  }
+
+  // Files, view and export -------------------------------------------------------------------------
+
+  openJson(): void {
+    if (!this.diagram) return;
+    this.serializedDiagram = JSON.stringify(JSON.parse(this.diagram.saveDiagram())['umlStateMachineDiagramModel'], null, 2);
+    this.showJson = true;
+  }
+
+  applyJson(): void {
+    if (!this.diagram) return;
     try {
-      this.diagram.loadDiagram(this.serializedDiagram);
-      this.statusMessage = 'Diagram loaded from JSON';
-      this.refreshSelection();
+      this.diagram.umlStateMachineDiagramModel = JSON.parse(this.serializedDiagram);
+      this.diagram.dataBind();
+      this.fit();
+      this.refreshStats();
+      this.showJson = false;
+      this.notify('Model applied from JSON');
     } catch (error) {
-      this.statusMessage = `Unable to load diagram: ${error instanceof Error ? error.message : String(error)}`;
+      this.notify(`Invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -281,93 +369,129 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     this.serializedDiagram = (event.target as HTMLTextAreaElement).value;
   }
 
-  downloadDiagram(): void {
+  downloadJson(): void {
     if (!this.diagram) return;
     const blob = new Blob([this.diagram.saveDiagram()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'media-player-state-machine.json';
+    link.download = `${this.template.id}-state-machine.json`;
     link.click();
     URL.revokeObjectURL(url);
-    this.statusMessage = 'Diagram JSON downloaded';
+    this.exportOpen = false;
+    this.notify('Diagram JSON downloaded');
   }
 
-  exportDiagram(format: string): void {
+  uploadJson(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file || !this.diagram) return;
+    file.text().then((text) => this.zone.run(() => {
+      try {
+        this.diagram!.loadDiagram(text);
+        this.fit();
+        this.refreshStats();
+        this.notify(`${file.name} opened`);
+      } catch {
+        this.notify('This file is not a saved diagram');
+      }
+    }));
+    (event.target as HTMLInputElement).value = '';
+  }
+
+  exportImage(format: 'PNG' | 'SVG' | 'JPG'): void {
     if (!this.diagram) return;
-    const options: IExportOptions = {
-      format: format as IExportOptions['format'],
-      fileName: 'media-player-state-machine',
-      mode: 'Download',
-      region: 'Content'
-    };
+    const options: IExportOptions = { format, fileName: `${this.template.id}-state-machine`, mode: 'Download', region: 'Content',
+      margin: { left: 24, right: 24, top: 24, bottom: 24 } };
     this.diagram.exportDiagram(options);
-    this.statusMessage = `Diagram exported as ${format}`;
+    this.exportOpen = false;
+    this.notify(`Exported as ${format}`);
   }
 
-  printDiagram(): void {
-    this.diagram?.print({ region: 'Content' } as never);
+  print(): void {
+    this.exportOpen = false;
+    this.diagram?.print({ region: 'Content', margin: { left: 24, right: 24, top: 24, bottom: 24 } });
   }
 
-  validateDiagram(): void {
+  undo(): void {
+    this.diagram?.undo();
+  }
+
+  redo(): void {
+    this.diagram?.redo();
+  }
+
+  zoom(factor: number): void {
+    this.diagram?.zoomTo({ type: factor > 0 ? 'ZoomIn' : 'ZoomOut', zoomFactor: Math.abs(factor) });
+  }
+
+  fit(): void {
+    this.diagram?.fitToPage({ mode: 'Page', region: 'Content', margin: { left: 30, right: 30, top: 70, bottom: 30 },
+      canZoomIn: true });
+  }
+
+  // Helpers ---------------------------------------------------------------------------------------
+
+  timeAgo(entry: ActivityEntry): string {
+    return entry.time;
+  }
+
+  private visibleCenter(): { x: number; y: number } {
+    const diagram = this.diagram!;
+    const zoom = diagram.scrollSettings.currentZoom || 1;
+    const rect = this.diagramCanvas.nativeElement.getBoundingClientRect();
+    return {
+      x: ((diagram.scrollSettings.horizontalOffset || 0) + rect.width / 2) / zoom,
+      y: ((diagram.scrollSettings.verticalOffset || 0) + rect.height / 2) / zoom
+    };
+  }
+
+  private refreshStats(): void {
     if (!this.diagram) return;
-    const violations = this.diagram.validateStateMachine();
-    this.statusMessage = violations.length
-      ? `${violations.length} validation issue${violations.length === 1 ? '' : 's'} found`
-      : 'Validation passed · no UML state-machine issues found';
+    const model = JSON.parse(this.diagram.saveDiagram())['umlStateMachineDiagramModel'] || {};
+    const stats = { states: 0, pseudostates: 0, transitions: 0, regions: 0 };
+    const walk = (container: Record<string, unknown>): void => {
+      const states = (container['states'] || []) as Array<Record<string, unknown>>;
+      stats.states += states.length;
+      stats.pseudostates += ((container['pseudostates'] || []) as unknown[]).length;
+      stats.transitions += ((container['transitions'] || []) as unknown[]).length;
+      for (const state of states) {
+        const regions = (state['regions'] || []) as Array<Record<string, unknown>>;
+        stats.regions += regions.length;
+        regions.forEach(walk);
+      }
+    };
+    walk(model);
+    this.stats = stats;
   }
 
-  applyLayout(): void {
-    if (!this.diagram) return;
-    const model = JSON.parse(this.diagram.saveDiagram()) as Record<string, unknown>;
-    const stateMachineModel = model['umlStateMachineDiagramModel'] as Record<string, unknown>;
-    stateMachineModel['layout'] = { enabled: true, type: 'Hierarchical' };
-    for (const key of ['states', 'pseudostates']) {
-      const elements = stateMachineModel[key] as Array<Record<string, unknown>> | undefined;
-      elements?.forEach((element) => {
-        delete element['offsetX'];
-        delete element['offsetY'];
-      });
-    }
-    this.diagram.umlStateMachineDiagramModel = stateMachineModel as never;
-    this.diagram.fitToPage();
-    this.statusMessage = 'Hierarchical layout applied';
+  private log(kind: ActivityEntry['kind'], title: string, detail: string): void {
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    this.activity = [{ kind, title, detail, time }, ...this.activity].slice(0, 60);
   }
 
-  resetDiagram(): void {
-    if (!this.diagram) return;
-    this.diagram.umlStateMachineDiagramModel = createStateMachineSample();
-    this.diagram.fitToPage();
-    this.selected = null;
-    this.statusMessage = 'Sample diagram restored';
-    this.refreshSelection();
-  }
-
-  zoomIn(): void {
-    this.diagram?.zoomTo({ type: 'ZoomIn', zoomFactor: 0.2 });
-  }
-
-  zoomOut(): void {
-    this.diagram?.zoomTo({ type: 'ZoomOut', zoomFactor: 0.2 });
+  private notify(message: string): void {
+    this.toast = message;
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.zone.run(() => {
+      this.toast = '';
+      this.changes.markForCheck();
+    }), 2600);
   }
 
   private refreshSelection(): void {
     if (!this.diagram) return;
+    this.refreshStats();
     const item = (this.diagram.selectedItems?.nodes?.[0] || this.diagram.selectedItems?.connectors?.[0]) as
       (NodeModel | ConnectorModel) & { addInfo?: Record<string, unknown> } | undefined;
     const info = item?.addInfo;
-    const kind = info?.['umlStateMachine'];
+    const type = info?.['umlStateMachine'] as UmlStateMachineElementType | undefined;
     const id = info?.['modelId'];
-    const type = kind as UmlStateMachineElementType | undefined;
-    if (!type || typeof id !== 'string' || type === ('NoteAnchor' as UmlStateMachineElementType)) {
+    if (!type || typeof id !== 'string' || (type as string) === 'NoteAnchor') {
       this.selected = null;
-      this.selectedLabel = 'Diagram settings';
       return;
     }
     const found = this.diagram.getStateMachineElement(type, id);
-    this.selected = found
-      ? { type, id, element: found.element as unknown as Record<string, unknown> }
-      : null;
-    this.selectedLabel = this.selected ? `${type} · ${id}` : 'Diagram settings';
+    this.selected = found ? { type, id, element: found.element as unknown as Record<string, unknown> } : null;
+    if (this.selected) this.tab = 'properties';
   }
 }
